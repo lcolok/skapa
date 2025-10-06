@@ -443,3 +443,39 @@ footer ul {
   align-items: center;
   justify-content: space-around;
 }
+
+/* Mode Toggle */
+.mode-toggle-wrapper {
+  padding-bottom: 2em;
+  border-bottom: 1px solid #ddd;
+  margin-bottom: 2em;
+}
+
+.mode-toggle-wrapper label {
+  display: block;
+  margin-bottom: 0.5em;
+  font-weight: bold;
+}
+
+.mode-toggle-options {
+  display: flex;
+  gap: 1.5em;
+}
+
+.mode-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  cursor: pointer;
+  font-weight: normal;
+}
+
+.mode-option input[type="radio"] {
+  cursor: pointer;
+  width: 1.2em;
+  height: 1.2em;
+}
+
+.mode-option span {
+  user-select: none;
+}

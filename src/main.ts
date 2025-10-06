@@ -10,7 +10,7 @@ import { Animate, immediate } from "./animate";
 
 import { Dyn } from "twrl";
 
-import { rangeControl, stepper } from "./controls";
+import { rangeControl, stepper, modeToggle } from "./controls";
 
 /// CONSTANTS
 
@@ -30,8 +30,8 @@ const DIMENSIONS = [
 
 // actual constants
 const START_RADIUS = 6;
-const START_WALL = 2;
-const START_BOTTOM = 3;
+const START_WALL = 2.4;
+const START_BOTTOM = 2.4;
 
 const START_HEIGHT = 52; /* calculated manually from START_LEVELS */
 const START_LEVELS = 2;
@@ -46,7 +46,21 @@ const START_DEPTH = 60;
 const MIN_DEPTH = 20;
 const MAX_DEPTH = 204; /* somewhat arbitrary */
 
+// Advanced mode parameter ranges
+const MIN_RADIUS = 0;
+const MAX_RADIUS = 20;
+
+const MIN_WALL = 1;
+const MAX_WALL = 10;
+
+const MIN_BOTTOM = 1;
+const MAX_BOTTOM = 10;
+
 /// STATE
+
+// Mode state: standard or advanced
+type Mode = "standard" | "advanced";
+const mode = new Dyn<Mode>("advanced");
 
 // Dimensions of the model (outer, where applicable).
 // These are the dimensions of the 3MF file, as well as
@@ -234,6 +248,41 @@ const depthControl = rangeControl("depth", {
 });
 controls.append(depthControl.wrapper);
 
+// Mode toggle
+const modeControl = modeToggle();
+controls.append(modeControl.wrapper);
+
+// Advanced parameters (shown by default in advanced mode)
+const radiusControl = rangeControl("radius", {
+  name: "Corner Radius",
+  min: String(MIN_RADIUS),
+  max: String(MAX_RADIUS),
+  sliderMin: String(MIN_RADIUS),
+  sliderMax: String(MAX_RADIUS),
+});
+// Visible by default (advanced mode)
+controls.append(radiusControl.wrapper);
+
+const wallControl = rangeControl("wall", {
+  name: "Wall Thickness",
+  min: String(MIN_WALL),
+  max: String(MAX_WALL),
+  sliderMin: String(MIN_WALL),
+  sliderMax: String(MAX_WALL),
+});
+// Visible by default (advanced mode)
+controls.append(wallControl.wrapper);
+
+const bottomControl = rangeControl("bottom", {
+  name: "Bottom Thickness",
+  min: String(MIN_BOTTOM),
+  max: String(MAX_BOTTOM),
+  sliderMin: String(MIN_BOTTOM),
+  sliderMax: String(MAX_BOTTOM),
+});
+// Visible by default (advanced mode)
+controls.append(bottomControl.wrapper);
+
 // The dimension inputs
 const inputs = {
   levels: document.querySelector("#levels")! as HTMLInputElement,
@@ -243,6 +292,12 @@ const inputs = {
   widthRange: widthControl.range,
   depth: depthControl.input,
   depthRange: depthControl.range,
+  radius: radiusControl.input,
+  radiusRange: radiusControl.range,
+  wall: wallControl.input,
+  wallRange: wallControl.range,
+  bottom: bottomControl.input,
+  bottomRange: bottomControl.range,
 } as const;
 
 // Add change events to all dimension inputs
@@ -282,10 +337,10 @@ inputs.levelsMinus.addEventListener("click", () => {
   ] as const
 ).forEach(([input, evnt]) => {
   innerWidth.addListener((width) => {
-    input.value = `${width}`;
+    input.value = `${width.toFixed(1)}`;
   });
   input.addEventListener(evnt, () => {
-    const outer = parseInt(input.value) + 2 * modelDimensions.wall.latest;
+    const outer = parseFloat(input.value) + 2 * modelDimensions.wall.latest;
     if (!Number.isNaN(outer))
       modelDimensions.width.send(Math.max(outer, MIN_WIDTH));
   });
@@ -299,12 +354,102 @@ inputs.levelsMinus.addEventListener("click", () => {
   ] as const
 ).forEach(([input, evnt]) => {
   innerDepth.addListener((depth) => {
-    input.value = `${depth}`;
+    input.value = `${depth.toFixed(1)}`;
   });
   input.addEventListener(evnt, () => {
-    const outer = parseInt(input.value) + 2 * modelDimensions.wall.latest;
+    const outer = parseFloat(input.value) + 2 * modelDimensions.wall.latest;
     if (!Number.isNaN(outer))
       modelDimensions.depth.send(Math.max(outer, MIN_DEPTH));
+  });
+});
+
+// Mode toggle
+[modeControl.standard, modeControl.advanced].forEach((radio) => {
+  radio.addEventListener("change", () => {
+    if (radio.checked) {
+      const newMode = radio.value as Mode;
+      mode.send(newMode);
+    }
+  });
+});
+
+// Show/hide advanced parameters based on mode
+mode.addListener((currentMode) => {
+  const isAdvanced = currentMode === "advanced";
+  radiusControl.wrapper.style.display = isAdvanced ? "" : "none";
+  wallControl.wrapper.style.display = isAdvanced ? "" : "none";
+  bottomControl.wrapper.style.display = isAdvanced ? "" : "none";
+
+  // In standard mode, reset to default values
+  if (!isAdvanced) {
+    modelDimensions.radius.send(START_RADIUS);
+    modelDimensions.wall.send(START_WALL);
+    modelDimensions.bottom.send(START_BOTTOM);
+  }
+});
+
+// radius
+(
+  [
+    [inputs.radius, "change"],
+    [inputs.radiusRange, "input"],
+  ] as const
+).forEach(([input, evnt]) => {
+  modelDimensions.radius.addListener((radius) => {
+    input.value = `${radius.toFixed(1)}`;
+  });
+  input.addEventListener(evnt, () => {
+    const val = parseFloat(input.value);
+    if (!Number.isNaN(val))
+      modelDimensions.radius.send(Math.max(MIN_RADIUS, Math.min(val, MAX_RADIUS)));
+  });
+});
+
+// wall - with outer expansion logic
+let previousWall = modelDimensions.wall.latest;
+(
+  [
+    [inputs.wall, "change"],
+    [inputs.wallRange, "input"],
+  ] as const
+).forEach(([input, evnt]) => {
+  modelDimensions.wall.addListener((wall) => {
+    input.value = `${wall.toFixed(1)}`;
+    previousWall = wall; // Update previousWall when value changes from state
+  });
+  input.addEventListener(evnt, () => {
+    const val = parseFloat(input.value);
+    if (!Number.isNaN(val)) {
+      const newWall = Math.max(MIN_WALL, Math.min(val, MAX_WALL));
+      const deltaWall = newWall - previousWall;
+
+      // Expand outward: keep inner dimensions, adjust outer dimensions
+      const currentWidth = modelDimensions.width.latest;
+      const currentDepth = modelDimensions.depth.latest;
+
+      modelDimensions.wall.send(newWall);
+      modelDimensions.width.send(currentWidth + deltaWall * 2);
+      modelDimensions.depth.send(currentDepth + deltaWall * 2);
+
+      previousWall = newWall;
+    }
+  });
+});
+
+// bottom
+(
+  [
+    [inputs.bottom, "change"],
+    [inputs.bottomRange, "input"],
+  ] as const
+).forEach(([input, evnt]) => {
+  modelDimensions.bottom.addListener((bottom) => {
+    input.value = `${bottom.toFixed(1)}`;
+  });
+  input.addEventListener(evnt, () => {
+    const val = parseFloat(input.value);
+    if (!Number.isNaN(val))
+      modelDimensions.bottom.send(Math.max(MIN_BOTTOM, Math.min(val, MAX_BOTTOM)));
   });
 });
 

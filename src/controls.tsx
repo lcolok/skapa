@@ -9,12 +9,15 @@ export const rangeControl = (
     max: string;
     sliderMin: string;
     sliderMax: string;
+    step?: string;
   },
 ): {
   wrapper: HTMLElement;
   range: HTMLInputElement;
   input: HTMLInputElement;
 } => {
+  const step = opts.step || "0.1";
+
   const range = (
     <input
       type="range"
@@ -22,6 +25,7 @@ export const rangeControl = (
       id={`${id}-range`}
       min={opts.min}
       max={opts.max}
+      step={step}
     />
   ) as HTMLInputElement;
 
@@ -32,6 +36,7 @@ export const rangeControl = (
       name={id}
       min={opts.sliderMin}
       max={opts.sliderMax}
+      step={step}
     />
   ) as HTMLInputElement;
 
@@ -59,3 +64,33 @@ export const stepper = (
     <button id={`${id}-plus`} innerHTML={plusIcon}></button>
   </div>
 );
+
+export const modeToggle = () => {
+  const wrapper = (
+    <div className="mode-toggle-wrapper">
+      <label>Mode</label>
+      <div className="mode-toggle-options">
+        <label className="mode-option">
+          <input type="radio" name="mode" value="standard" />
+          <span>Standard</span>
+        </label>
+        <label className="mode-option">
+          <input type="radio" name="mode" value="advanced" />
+          <span>Advanced</span>
+        </label>
+      </div>
+    </div>
+  );
+
+  const standardInput = wrapper.querySelector('input[value="standard"]')! as HTMLInputElement;
+  const advancedInput = wrapper.querySelector('input[value="advanced"]')! as HTMLInputElement;
+
+  // Set default checked state (Advanced mode)
+  advancedInput.checked = true;
+
+  return {
+    wrapper,
+    standard: standardInput,
+    advanced: advancedInput,
+  };
+};
